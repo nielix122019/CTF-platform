@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Leaderboard | Capture the Flag</title>
+  <style>
+    :root {
+      --sky: #e6eef3;
+      --paper: #f8fbfc;
+      --ink: #10253a;
+      --muted: #4d6275;
+      --line: #b7c6d2;
+      --win: #2a7a4b;
+      --miss: #b3402b;
+      --gold: #8a6a12;
+      --focus: #1d6fb8;
+      --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --sky: #0e1b28;
+        --paper: #14263a;
+        --ink: #e8f0f6;
+        --muted: #9db2c4;
+        --line: #2c445b;
+        --win: #5cc58a;
+        --miss: #f08a73;
+        --gold: #e6c05a;
+        --focus: #6db4ee;
+      }
+    }
+
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--sky);
+      color: var(--ink);
+      font: 1rem/1.55 var(--sans);
+    }
+
+    main {
+      max-width: 52rem;
+      margin: 0 auto;
+      padding: 4rem 1.25rem 5rem;
+    }
+
+    h1 {
+      margin: 0 0 .75rem;
+      font: 700 clamp(2.4rem, 7vw, 3.6rem)/1.05 var(--serif);
+      letter-spacing: -.01em;
+    }
+
+    .intro { margin: 0 0 2rem; color: var(--muted); font-size: 1.1rem; }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: .75rem 1.5rem;
+      margin-bottom: 1rem;
+    }
+
+    .views { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+    .views button {
+      padding: .55rem 1rem;
+      border: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font: 600 .95rem/1.2 var(--sans);
+      cursor: pointer;
+    }
+    .views button + button { border-left: 1px solid var(--line); }
+    .views button[aria-pressed="true"] { background: var(--ink); color: var(--sky); }
+
+    .updated { margin: 0; color: var(--muted); font-size: .9rem; }
+    .meta { display: flex; align-items: center; gap: 1rem; }
+    .lockbtn {
+      padding: .45rem .9rem;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--paper);
+      color: var(--ink);
+      font: 600 .9rem/1.2 var(--sans);
+      cursor: pointer;
+    }
+
+    .table-wrap { overflow-x: auto; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: .9rem .75rem; text-align: left; vertical-align: middle; }
+    th { color: var(--muted); font-weight: 600; font-size: .9rem; border-bottom: 1px solid var(--line); }
+    tbody tr + tr td { border-top: 1px solid var(--line); }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+    .rank { font: 700 1.4rem/1 var(--serif); width: 4rem; }
+    tr.top .rank { color: var(--gold); }
+    .team { font-weight: 600; }
+
+    .flags { display: inline-flex; flex-wrap: wrap; gap: .5rem; }
+    .flags svg { width: 1.4rem; height: 1.4rem; }
+    .flags .pole { stroke: var(--muted); stroke-width: 2; stroke-linecap: round; }
+    .flags .cloth { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+    .flags .on .pole { stroke: var(--win); }
+    .flags .on .cloth { fill: var(--win); stroke: var(--win); }
+
+    .score { font: 700 1.25rem/1 var(--serif); }
+
+    .message { margin: 1.5rem 0 0; color: var(--muted); }
+    .message.miss { color: var(--miss); }
+
+    /* Password gate */
+    .gate { display: grid; gap: .6rem; max-width: 22rem; }
+    .gate label { font-weight: 600; }
+    .gate input {
+      padding: .7rem .85rem;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--paper);
+      color: var(--ink);
+      font: 1rem/1.3 var(--sans);
+    }
+    .gate button {
+      justify-self: start;
+      padding: .7rem 1.25rem;
+      border: 0;
+      border-radius: 6px;
+      background: var(--ink);
+      color: var(--sky);
+      font: 600 1rem/1.3 var(--sans);
+      cursor: pointer;
+    }
+
+    button:focus-visible, input:focus-visible {
+      outline: 3px solid var(--focus);
+      outline-offset: 2px;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Leaderboard</h1>
+
+    <!-- Shown only when a leaderboard password is set in config.php -->
+    <form class="gate" id="gate" hidden novalidate>
+      <label for="password">Enter the leaderboard password</label>
+      <input type="password" id="password" autocomplete="off">
+      <br>
+      <button type="submit">View leaderboard</button>
+      <p class="message miss" id="gate-error" role="alert" hidden></p>
+    </form>
+
+    <section id="board" hidden>
+      <p class="intro" id="summary"></p>
+
+      <div class="controls">
+        <div class="views" role="group" aria-label="Choose which teams to show">
+          <button type="button" data-view="all" aria-pressed="true">All teams</button>
+          <button type="button" data-view="top" aria-pressed="false">Top 5</button>
+          <button type="button" data-view="bottom" aria-pressed="false">Bottom 5</button>
+        </div>
+        <div class="meta">
+          <p class="updated" id="updated"></p>
+          <button type="button" class="lockbtn" id="lock" hidden>Lock</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th class="rank-h">Rank</th>
+              <th>Team</th>
+              <th>Section</th>
+              <th>Flags captured</th>
+              <th class="num">Score</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <p class="message" id="empty" hidden>No teams have registered yet.</p>
+    </section>
+
+    <p class="message" id="not-set" hidden>The leaderboard is locked. The teacher must set a password in config.php before it can be viewed.</p>
+
+    <p class="message miss" id="load-error" role="alert" hidden></p>
+  </main>
+
+  <script>
+    (function () {
+      var ENDPOINT = '/backend/leaderboard.php';
+      var REFRESH_MS = 15000;
+      var LIST_SIZE = 5;
+
+      var gate = document.getElementById('gate');
+      var gateError = document.getElementById('gate-error');
+      var board = document.getElementById('board');
+      var rowsEl = document.getElementById('rows');
+      var emptyEl = document.getElementById('empty');
+      var loadError = document.getElementById('load-error');
+      var notSet = document.getElementById('not-set');
+      var viewButtons = document.querySelectorAll('.views button');
+
+      var view = 'all';
+      var data = null;
+      var timer = null;
+
+      function el(tag, className, text) {
+        var node = document.createElement(tag);
+        if (className) { node.className = className; }
+        if (text !== undefined) { node.textContent = text; }
+        return node;
+      }
+
+      // One small flag per level: filled when captured, outlined when not.
+      function flagIcon(flag, on) {
+        var ns = 'http://www.w3.org/2000/svg';
+        var svg = document.createElementNS(ns, 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('role', 'img');
+        svg.setAttribute('aria-label', flag.title + (on ? ': captured' : ': not captured'));
+        if (on) { svg.setAttribute('class', 'on'); }
+        var title = document.createElementNS(ns, 'title');
+        title.textContent = flag.title + ' (' + flag.points + ' points)' + (on ? ': captured' : ': not captured');
+        var pole = document.createElementNS(ns, 'line');
+        pole.setAttribute('class', 'pole');
+        pole.setAttribute('x1', '6'); pole.setAttribute('y1', '3');
+        pole.setAttribute('x2', '6'); pole.setAttribute('y2', '21');
+        var cloth = document.createElementNS(ns, 'polygon');
+        cloth.setAttribute('class', 'cloth');
+        cloth.setAttribute('points', '7,4 20,9 7,14');
+        svg.appendChild(title);
+        svg.appendChild(pole);
+        svg.appendChild(cloth);
+        return svg;
+      }
+
+      function visibleTeams() {
+        var teams = data.teams;
+        if (view === 'top') { return teams.slice(0, LIST_SIZE); }
+        if (view === 'bottom') { return teams.slice(-LIST_SIZE); }
+        return teams;
+      }
+
+      function draw() {
+        if (!data) { return; }
+        var teams = data.teams;
+
+        document.getElementById('summary').textContent = teams.length
+          ? teams.length + (teams.length === 1 ? ' team is' : ' teams are') + ' competing for ' + data.totalPossible + ' points.'
+          : '';
+        document.getElementById('updated').textContent =
+          'Updated ' + new Date(data.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+        emptyEl.hidden = teams.length > 0;
+        rowsEl.textContent = '';
+
+        visibleTeams().forEach(function (team) {
+          var tr = document.createElement('tr');
+          if (team.rank <= 3 && team.score > 0) { tr.className = 'top'; }
+
+          tr.appendChild(el('td', 'rank', String(team.rank)));
+          tr.appendChild(el('td', 'team', team.name));
+          tr.appendChild(el('td', '', team.section));
+
+          var flags = el('td');
+          var wrap = el('span', 'flags');
+          data.flags.forEach(function (flag) {
+            wrap.appendChild(flagIcon(flag, !!team.solved[flag.id]));
+          });
+          flags.appendChild(wrap);
+          tr.appendChild(flags);
+
+          tr.appendChild(el('td', 'num score', String(team.score)));
+          rowsEl.appendChild(tr);
+        });
+      }
+
+      function show(json) {
+        data = json;
+        gate.hidden = true;
+        loadError.hidden = true;
+        board.hidden = false;
+        document.getElementById('lock').hidden = !json.protected;
+        draw();
+      }
+
+      function load() {
+        fetch(ENDPOINT, { headers: { 'Accept': 'application/json' } })
+          .then(function (r) {
+            return r.json().then(function (body) { return { status: r.status, body: body }; });
+          })
+          .then(function (res) {
+            if (res.body.notSet) {
+              board.hidden = true;
+              gate.hidden = true;
+              loadError.hidden = true;
+              notSet.hidden = false;
+              clearInterval(timer);
+              return;
+            }
+            if (res.status === 401 && res.body.locked) {
+              board.hidden = true;
+              gate.hidden = false;
+              loadError.hidden = true;
+              clearInterval(timer);
+              return;
+            }
+            if (res.status !== 200) {
+              throw new Error(res.body.error || 'Request failed');
+            }
+            show(res.body);
+          })
+          .catch(function () {
+            loadError.textContent = 'Could not load the leaderboard. It will try again shortly.';
+            loadError.hidden = false;
+          });
+      }
+
+      viewButtons.forEach(function (button) {
+        button.addEventListener('click', function () {
+          view = button.dataset.view;
+          viewButtons.forEach(function (b) {
+            b.setAttribute('aria-pressed', b === button ? 'true' : 'false');
+          });
+          draw();
+        });
+      });
+
+      // Lock ends this browser's access, useful on shared computers.
+      document.getElementById('lock').addEventListener('click', function () {
+        fetch(ENDPOINT, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+          body: JSON.stringify({ action: 'logout' })
+        }).then(function () {
+          clearInterval(timer);
+          data = null;
+          rowsEl.textContent = '';
+          board.hidden = true;
+          gateError.hidden = true;
+          document.getElementById('password').value = '';
+          gate.hidden = false;
+        });
+      });
+
+      gate.addEventListener('submit', function (e) {
+        e.preventDefault();
+        gateError.hidden = true;
+        fetch(ENDPOINT, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+          body: JSON.stringify({ password: document.getElementById('password').value })
+        })
+          .then(function (r) {
+            return r.json().then(function (body) { return { status: r.status, body: body }; });
+          })
+          .then(function (res) {
+            if (res.status === 200) {
+              show(res.body);
+              timer = setInterval(load, REFRESH_MS);
+            } else {
+              gateError.textContent = res.body.error || 'Could not unlock the leaderboard.';
+              gateError.hidden = false;
+            }
+          })
+          .catch(function () {
+            gateError.textContent = 'Could not reach the server. Try again.';
+            gateError.hidden = false;
+          });
+      });
+
+      load();
+      timer = setInterval(load, REFRESH_MS);
+    })();
+  </script>
+</body>
+</html>
